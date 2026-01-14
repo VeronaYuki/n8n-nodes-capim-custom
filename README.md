@@ -1,247 +1,328 @@
-![Banner image](https://user-images.githubusercontent.com/10284570/173569848-c624317f-42b1-45a6-ab09-f0ea3c247648.png)
+# Documentação - n8n Custom Nodes
 
-# n8n-nodes-starter
+## Visão Geral
 
-This starter repository helps you build custom integrations for [n8n](https://n8n.io). It includes example nodes, credentials, the node linter, and all the tooling you need to get started.
+Este repositório contém nodes customizados para n8n, demonstrando como criar, construir e fazer deploy de integrações personalizadas. O foco está no node **CapimExchangeRate** e no processo de deploy usando Docker com o self-hosted-ai-starter-kit.
 
-## Quick Start
+---
 
-> [!TIP]
-> **New to building n8n nodes?** The fastest way to get started is with `npm create @n8n/node`. This command scaffolds a complete node package for you using the [@n8n/node-cli](https://www.npmjs.com/package/@n8n/node-cli).
+## Estrutura do Projeto
 
-**To create a new node package from scratch:**
-
-```bash
-npm create @n8n/node
+```
+n8n-nodes-capim-custom/
+├── credentials/                    # Definições de credenciais
+│   └── CapimExchangeRateApi.credentials.ts
+├── nodes/                         # Implementações dos nodes
+│   └── CapimExchangeRate/
+│       ├── CapimExchangeRate.node.ts
+│       └── capimlogo.svg
+├── dist/                          # Arquivos compilados (gerado pelo build)
+├── package.json                   # Configuração do pacote
+├── tsconfig.json                  # Configuração TypeScript
+└── mac_docker_deploy.sh           # Script de deploy para Docker
 ```
 
-**Already using this starter? Start developing with:**
+---
 
-```bash
-npm run dev
+## Como Funciona o CapimExchangeRate Node
+
+### Arquivo: `nodes/CapimExchangeRate/CapimExchangeRate.node.ts`
+
+Este node demonstra o estilo **declarativo** do n8n, onde você define as operações e o n8n automaticamente faz as requisições HTTP.
+
+#### Componentes Principais:
+
+1. **Classe do Node**:
+   ```typescript
+   export class CapimExchangeRate implements INodeType {
+     description: INodeTypeDescription = { ... }
+   }
+   ```
+   - Implementa a interface `INodeType`
+   - Define a descrição completa do node
+
+2. **Configuração Básica**:
+   ```typescript
+   displayName: 'Capim Exchange Rate',  // Nome exibido no n8n
+   name: 'capimExchangeRate',          // Nome interno (sem espaços)
+   icon: 'file:capimlogo.svg',         // Ícone do node
+   group: ['input'],                   // Categoria (input, transform, output)
+   version: 1,                         // Versão do node
+   ```
+
+3. **Credenciais**:
+   ```typescript
+   credentials: [
+     {
+       name: 'capimExchangeRateApi',  // Nome da credencial (deve existir em credentials/)
+       required: true,
+     },
+   ],
+   ```
+
+4. **Configuração de Requisições**:
+   ```typescript
+   requestDefaults: {
+     baseURL: 'https://v6.exchangerate-api.com/v6',
+     headers: {
+       Accept: 'application/json',
+       Authorization: '=Bearer {{$credentials.apiKey}}',  // Usa a credencial
+     },
+   },
+   ```
+   - Define a URL base e headers padrão
+   - `{{$credentials.apiKey}}` acessa a credencial configurada
+
+5. **Propriedades (UI do Node)**:
+   ```typescript
+   properties: [
+     {
+       displayName: 'Resource',      // Label no UI
+       name: 'resource',              // Nome da propriedade
+       type: 'options',               // Tipo de campo
+       options: [{ name: 'Rate', value: 'rate' }],
+       default: 'rate',
+     },
+     {
+       displayName: 'Operation',
+       name: 'operation',
+       type: 'options',
+       options: [
+         {
+           name: 'Get Exchange Rate',
+           value: 'getExchangeRate',
+           routing: {                 // A mágica acontece aqui!
+             request: {
+               method: 'GET',
+               url: '=/latest/{{$parameter["currency"]}}',
+             },
+           },
+         },
+       ],
+     },
+     {
+       displayName: 'Currency',
+       name: 'currency',
+       type: 'string',
+       default: 'USD',
+     },
+   ],
+   ```
+
+#### Como Funciona o Routing (Declarativo):
+
+O `routing` define como o n8n faz a requisição HTTP:
+
+```typescript
+routing: {
+  request: {
+    method: 'GET',                              // Método HTTP
+    url: '=/latest/{{$parameter["currency"]}}', // URL com expressão
+  },
+}
 ```
 
-This starts n8n with your nodes loaded and hot reload enabled.
+- `=` no início da URL indica que é uma expressão n8n
+- `{{$parameter["currency"]}}` pega o valor do campo "currency"
+- O n8n automaticamente:
+  1. Monta a URL completa: `https://v6.exchangerate-api.com/v6/latest/USD`
+  2. Adiciona os headers de `requestDefaults`
+  3. Faz a requisição HTTP
+  4. Retorna os dados
 
-## What's Included
+**Vantagens do estilo declarativo**:
+- ✅ Menos código
+- ✅ n8n gerencia requisições automaticamente
+- ✅ Tratamento de erros automático
+- ✅ Ideal para APIs REST
 
-This starter repository includes two example nodes to learn from:
+---
 
-- **[Example Node](nodes/Example/)** - A simple starter node that shows the basic structure with a custom `execute` method
-- **[GitHub Issues Node](nodes/GithubIssues/)** - A complete, production-ready example built using the **declarative style**:
-  - **Low-code approach** - Define operations declaratively without writing request logic
-  - Multiple resources (Issues, Comments)
-  - Multiple operations (Get, Get All, Create)
-  - Two authentication methods (OAuth2 and Personal Access Token)
-  - List search functionality for dynamic dropdowns
-  - Proper error handling and typing
-  - Ideal for HTTP API-based integrations
+## Credenciais
 
-> [!TIP]
-> The declarative/low-code style (used in GitHub Issues) is the recommended approach for building nodes that interact with HTTP APIs. It significantly reduces boilerplate code and handles requests automatically.
+### Arquivo: `credentials/CapimExchangeRateApi.credentials.ts`
 
-Browse these examples to understand both approaches, then modify them or create your own.
+Define como o node autentica com a API:
 
-## Finding Inspiration
-
-Looking for more examples? Check out these resources:
-
-- **[npm Community Nodes](https://www.npmjs.com/search?q=keywords:n8n-community-node-package)** - Browse thousands of community-built nodes on npm using the `n8n-community-node-package` tag
-- **[n8n Built-in Nodes](https://github.com/n8n-io/n8n/tree/master/packages/nodes-base/nodes)** - Study the source code of n8n's official nodes for production-ready patterns and best practices
-- **[n8n Credentials](https://github.com/n8n-io/n8n/tree/master/packages/nodes-base/credentials)** - See how authentication is implemented for various services
-
-These are excellent resources to understand how to structure your nodes, handle different API patterns, and implement advanced features.
-
-## Prerequisites
-
-Before you begin, install the following on your development machine:
-
-### Required
-
-- **[Node.js](https://nodejs.org/)** (v22 or higher) and npm
-  - Linux/Mac/WSL: Install via [nvm](https://github.com/nvm-sh/nvm)
-  - Windows: Follow [Microsoft's NodeJS guide](https://learn.microsoft.com/en-us/windows/dev-environment/javascript/nodejs-on-windows)
-- **[git](https://git-scm.com/downloads)**
-
-### Recommended
-
-- Follow n8n's [development environment setup guide](https://docs.n8n.io/integrations/creating-nodes/build/node-development-environment/)
-
-> [!NOTE]
-> The `@n8n/node-cli` is included as a dev dependency and will be installed automatically when you run `npm install`. The CLI includes n8n for local development, so you don't need to install n8n globally.
-
-## Getting Started with this Starter
-
-Follow these steps to create your own n8n community node package:
-
-### 1. Create Your Repository
-
-[Generate a new repository](https://github.com/n8n-io/n8n-nodes-starter/generate) from this template, then clone it:
-
-```bash
-git clone https://github.com/<your-organization>/<your-repo-name>.git
-cd <your-repo-name>
+```typescript
+export class CapimExchangeRateApi implements ICredentialType {
+  name = 'capimExchangeRateApi';  // Deve corresponder ao nome no node
+  
+  properties: INodeProperties[] = [
+    {
+      displayName: 'API Key',
+      name: 'apiKey',
+      type: 'string',
+      typeOptions: { password: true },  // Campo de senha (oculto)
+      default: '',
+      required: true,
+    },
+  ];
+  
+  // Testa se a credencial funciona
+  test: ICredentialTestRequest = {
+    request: {
+      baseURL: 'https://v6.exchangerate-api.com/v6',
+      url: '/latest/EUR',
+      method: 'GET',
+      headers: {
+        Authorization: '=Bearer {{$credentials.apiKey}}',
+      },
+    },
+  };
+}
 ```
 
-### 2. Install Dependencies
+---
+
+## Processo de Build
+
+### 1. Comandos de Build
 
 ```bash
-npm install
-```
-
-This installs all required dependencies including the `@n8n/node-cli`.
-
-### 3. Explore the Examples
-
-Browse the example nodes in [nodes/](nodes/) and [credentials/](credentials/) to understand the structure:
-
-- Start with [nodes/Example/](nodes/Example/) for a basic node
-- Study [nodes/GithubIssues/](nodes/GithubIssues/) for a real-world implementation
-
-### 4. Build Your Node
-
-Edit the example nodes to fit your use case, or create new node files by copying the structure from [nodes/Example/](nodes/Example/).
-
-> [!TIP]
-> If you want to scaffold a completely new node package, use `npm create @n8n/node` to start fresh with the CLI's interactive generator.
-
-### 5. Configure Your Package
-
-Update `package.json` with your details:
-
-- `name` - Your package name (must start with `n8n-nodes-`)
-- `author` - Your name and email
-- `repository` - Your repository URL
-- `description` - What your node does
-
-Make sure your node is registered in the `n8n.nodes` array.
-
-### 6. Develop and Test Locally
-
-Start n8n with your node loaded:
-
-```bash
-npm run dev
-```
-
-This command runs `n8n-node dev` which:
-
-- Builds your node with watch mode
-- Starts n8n with your node available
-- Automatically rebuilds when you make changes
-- Opens n8n in your browser (usually http://localhost:5678)
-
-You can now test your node in n8n workflows!
-
-> [!NOTE]
-> Learn more about CLI commands in the [@n8n/node-cli documentation](https://www.npmjs.com/package/@n8n/node-cli).
-
-### 7. Lint Your Code
-
-Check for errors:
-
-```bash
-npm run lint
-```
-
-Auto-fix issues when possible:
-
-```bash
-npm run lint:fix
-```
-
-### 8. Build for Production
-
-When ready to publish:
-
-```bash
+# Build uma vez
 npm run build
+
+# Build em modo watch (recompila ao salvar)
+npm run build:watch
+
+# Desenvolvimento com hot reload
+npm run dev
 ```
 
-This compiles your TypeScript code to the `dist/` folder.
+### 2. O que o Build Faz
 
-### 9. Prepare for Publishing
+1. Compila TypeScript usando `tsconfig.json`
+2. Gera arquivos `.js` e `.d.ts` em `dist/`
+3. Mantém a estrutura de pastas
+4. Gera source maps para debug
 
-Before publishing:
+### 3. Registro no package.json
 
-1. **Update documentation**: Replace this README with your node's documentation. Use [README_TEMPLATE.md](README_TEMPLATE.md) as a starting point.
-2. **Update the LICENSE**: Add your details to the [LICENSE](LICENSE.md) file.
-3. **Test thoroughly**: Ensure your node works in different scenarios.
+Os nodes e credenciais devem estar registrados:
 
-### 10. Publish to npm
-
-Publish your package to make it available to the n8n community:
-
-```bash
-npm publish
+```json
+{
+  "n8n": {
+    "credentials": [
+      "dist/credentials/CapimExchangeRateApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/CapimExchangeRate/CapimExchangeRate.node.js"
+    ]
+  }
+}
 ```
 
-Learn more about [publishing to npm](https://docs.npmjs.com/packages-and-modules/contributing-packages-to-the-registry).
+---
 
-### 11. Submit for Verification (Optional)
+## Por Que Criamos o mac_docker_deploy.sh?
 
-Get your node verified for n8n Cloud:
+### O Problema
 
-1. Ensure your node meets the [requirements](https://docs.n8n.io/integrations/creating-nodes/deploy/submit-community-nodes/):
-   - Uses MIT license ✅ (included in this starter)
-   - No external package dependencies
-   - Follows n8n's design guidelines
-   - Passes quality and security review
+Quando você roda n8n em Docker (como no self-hosted-ai-starter-kit), os nodes customizados precisam estar **dentro do container**. O processo manual seria:
 
-2. Submit through the [n8n Creator Portal](https://creators.n8n.io/nodes)
+1. Build do projeto
+2. Copiar arquivos para o volume Docker
+3. Reiniciar o container n8n
+4. Verificar logs
 
-**Benefits of verification:**
+Isso é trabalhoso e propenso a erros.
 
-- Available directly in n8n Cloud
-- Discoverable in the n8n nodes panel
-- Verified badge for quality assurance
-- Increased visibility in the n8n community
+### A Solução: Script de Deploy Automatizado
 
-## Available Scripts
+## Como Fazer Deploy
 
-This starter includes several npm scripts to streamline development:
+### Pré-requisitos
 
-| Script                | Description                                                      |
-| --------------------- | ---------------------------------------------------------------- |
-| `npm run dev`         | Start n8n with your node and watch for changes (runs `n8n-node dev`) |
-| `npm run build`       | Compile TypeScript to JavaScript for production (runs `n8n-node build`) |
-| `npm run build:watch` | Build in watch mode (auto-rebuild on changes)                    |
-| `npm run lint`        | Check your code for errors and style issues (runs `n8n-node lint`) |
-| `npm run lint:fix`    | Automatically fix linting issues when possible (runs `n8n-node lint --fix`) |
-| `npm run release`     | Create a new release (runs `n8n-node release`)                   |
+- Docker rodando
+- Container n8n ativo (do self-hosted-ai-starter-kit)
+- Node.js e pnpm instalados
 
-> [!TIP]
-> These scripts use the [@n8n/node-cli](https://www.npmjs.com/package/@n8n/node-cli) under the hood. You can also run CLI commands directly, e.g., `npx n8n-node dev`.
+### Passo a Passo
 
-## Troubleshooting
+1. **Certifique-se que o projeto está buildado**:
+   ```bash
+   npm run build
+   ```
 
-### My node doesn't appear in n8n
+2. **Torne o script executável** (primeira vez):
+   ```bash
+   chmod +x mac_docker_deploy.sh
+   ```
 
-1. Make sure you ran `npm install` to install dependencies
-2. Check that your node is listed in `package.json` under `n8n.nodes`
-3. Restart the dev server with `npm run dev`
-4. Check the console for any error messages
+3. **Execute o script**:
+   ```bash
+   ./mac_docker_deploy.sh
+   ```
 
-### Linting errors
+4. **O script irá**:
+   - Fazer build automaticamente
+   - Copiar arquivos para o volume Docker
+   - Reiniciar o container n8n
+   - Mostrar logs
 
-Run `npm run lint:fix` to automatically fix most common issues. For remaining errors, check the [n8n node development guidelines](https://docs.n8n.io/integrations/creating-nodes/).
+5. **Verifique no n8n**:
+   - Abra o n8n no navegador
+   - Crie um novo workflow
+   - Procure por "Capim Exchange Rate" nos nodes
 
-### TypeScript errors
+## Criando um Novo Node
 
-Make sure you're using Node.js v22 or higher and have run `npm install` to get all type definitions.
+### Estrutura Básica
 
-## Resources
+1. **Crie o arquivo do node**:
+   ```
+   nodes/MeuNode/MeuNode.node.ts
+   ```
 
-- **[n8n Node Documentation](https://docs.n8n.io/integrations/creating-nodes/)** - Complete guide to building nodes
-- **[n8n Community Forum](https://community.n8n.io/)** - Get help and share your nodes
-- **[@n8n/node-cli Documentation](https://www.npmjs.com/package/@n8n/node-cli)** - CLI tool reference
-- **[n8n Creator Portal](https://creators.n8n.io/nodes)** - Submit your node for verification
-- **[Submit Community Nodes Guide](https://docs.n8n.io/integrations/creating-nodes/deploy/submit-community-nodes/)** - Verification requirements and process
+2. **Implemente a classe**:
+   ```typescript
+   import type { INodeType, INodeTypeDescription } from 'n8n-workflow';
+   import { NodeConnectionTypes } from 'n8n-workflow';
 
-## Contributing
+   export class MeuNode implements INodeType {
+     description: INodeTypeDescription = {
+       displayName: 'Meu Node',
+       name: 'meuNode',
+       group: ['input'],
+       version: 1,
+       inputs: [NodeConnectionTypes.Main],
+       outputs: [NodeConnectionTypes.Main],
+       properties: [
+         // Defina suas propriedades aqui
+       ],
+     };
+   }
+   ```
 
-Have suggestions for improving this starter? [Open an issue](https://github.com/n8n-io/n8n-nodes-starter/issues) or submit a pull request!
+3. **Adicione operações com routing**:
+   ```typescript
+   {
+     name: 'Minha Operação',
+     value: 'minhaOperacao',
+     routing: {
+       request: {
+         method: 'GET',
+         url: '=/api/endpoint',
+       },
+     },
+   }
+   ```
 
-## License
+4. **Registre no package.json**:
+   ```json
+   {
+     "n8n": {
+       "nodes": [
+         "dist/nodes/MeuNode/MeuNode.node.js"
+       ]
+     }
+   }
+   ```
 
-[MIT](https://github.com/n8n-io/n8n-nodes-starter/blob/master/LICENSE.md)
+5. **Build e teste**:
+   ```bash
+   npm run build
+   npm run dev
+   ```
